@@ -1,5 +1,7 @@
 # Nightshift PC MCP (`nightshift-pc-mcp`)
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/danish-ahmed24-nightshift-pc-mcp-m2auk9?v=fede32ed54f0d58dff7b7fe5d71296db)](https://m8ven.ai/mcp/danish-ahmed24-nightshift-pc-mcp-m2auk9?s=readme)
+
 A lightweight **Model Context Protocol (MCP)** server for Windows designed for **unattended, overnight AI agent workflows**.
 
 When you delegate a long-running coding, build, or research task to an autonomous agent (such as **Google Antigravity**, Claude Desktop, or Cursor) before going to sleep, `nightshift-pc-mcp` gives the agent a safe, structured toolset to power down your PC automatically once its work is verified and complete—with a configurable grace-period delay and instant abort support.
