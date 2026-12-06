@@ -1,25 +1,55 @@
 # Nightshift PC MCP (`nightshift-pc-mcp`)
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/danish-ahmed24-nightshift-pc-mcp-m2auk9?v=fede32ed54f0d58dff7b7fe5d71296db)](https://m8ven.ai/mcp/danish-ahmed24-nightshift-pc-mcp-m2auk9?s=readme)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6?logo=windows&logoColor=white)
+![Node.js >= 18](https://img.shields.io/badge/node-%3E%3D18.0.0-339933?logo=node.js&logoColor=white)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-A lightweight **Model Context Protocol (MCP)** server for Windows designed for **unattended, overnight AI agent workflows**.
+A lightweight **Model Context Protocol (MCP)** server for Windows built for **vibe-coding hackathons** and **unattended, overnight AI agent workflows**.
 
-When you delegate a long-running coding, build, or research task to an autonomous agent (such as **Google Antigravity**, Claude Desktop, or Cursor) before going to sleep, `nightshift-pc-mcp` gives the agent a safe, structured toolset to power down your PC automatically once its work is verified and complete—with a configurable grace-period delay and instant abort support.
+Let your AI agent (Google Antigravity, Cursor, or Claude Desktop) keep your laptop awake during long builds, verify your git repo and dev servers are clean, write a morning-after shift report (with optional Discord/Slack ping), and safely sleep, lock, restart, or shut down your PC when the sprint is done.
+
+![Nightshift PC MCP Demo](./assets/demo.gif)
 
 ---
 
 ## Why Nightshift PC MCP?
 
-Running autonomous agents overnight usually leaves you with two bad options: leave your workstation running at full power until morning, or set a blind OS shutdown timer that might kill the machine mid-task. By exposing power controls over MCP, the **agent itself** triggers shutdown only after its final step succeeds.
+During hackathons and overnight vibe-coding runs, you usually hit one of three annoying problems:
+1. **Windows falls asleep mid-build** while you grab coffee or take a nap, killing your agent loop.
+2. **You leave your workstation burning power all night** after a 20-minute agent run finishes.
+3. **A blind shutdown wipes unsaved hackathon work** or kills a running dev server before changes are committed.
+
+`nightshift-pc-mcp` gives the **agent itself** a safe, structured power and pre-flight guardrail toolset.
 
 ---
 
-## Available Tools
+## Available Tools (8)
 
-| Tool | Description | Parameters |
+| Tool | Description | Key Parameters |
 |---|---|---|
-| `shutdown_pc` | Schedules a Windows shutdown via `shutdown.exe /s /t <delaySeconds>` | `delaySeconds` (int, default `20`), `force` (bool, default `true`), `reason` (string, max 512 chars) |
-| `cancel_shutdown` | Aborts a pending Windows shutdown via `shutdown.exe /a` | *(none)* |
+| `keep_awake` | Prevents Windows from auto-sleeping via Win32 `SetThreadExecutionState` | `enabled` (bool), `keepDisplayOn` (bool, default `false`) |
+| `pre_flight_check` | Read-only safety check for uncommitted git changes, unpushed commits, and active dev/build processes | `repoPath` (string), `watchProcesses` (string[]) |
+| `write_shift_report` | Writes a Markdown morning-after report and optionally pings a Discord/Slack webhook | `summary` (string), `title`, `completedTasks`, `warnings`, `powerAction`, `outputPath`, `webhookUrl` |
+| `sleep_pc` | Puts Windows into Sleep (or Hibernate) while preserving open IDE tabs & servers | `hibernate` (bool, default `false`) |
+| `lock_workstation` | Locks the Windows screen (`Win+L` equivalent) while background tasks keep running | *(none)* |
+| `shutdown_pc` | Schedules a Windows shutdown via `shutdown.exe /s /t <delaySeconds>` | `delaySeconds` (int, default `20`), `force` (bool, default `true`), `reason` (string) |
+| `restart_pc` | Schedules a Windows restart via `shutdown.exe /r /t <delaySeconds>` | `delaySeconds` (int, default `20`), `force` (bool, default `true`), `reason` (string) |
+| `cancel_shutdown` | Aborts any pending Windows shutdown or restart via `shutdown.exe /a` | *(none)* |
+
+---
+
+## Vibe-Coding Hackathon Playbook
+
+Drop this into your agent prompt before stepping away or going to sleep:
+
+> *"Keep the PC awake with `keep_awake(enabled=true)` while you finish building and testing the app. Once `npm test` passes, run `pre_flight_check` on this repo, write a summary to `nightshift-report.md` with `write_shift_report`, turn off `keep_awake`, and put the PC to sleep with `sleep_pc`."*
+
+The agent will:
+1. Lock out Windows auto-sleep during the heavy build/test loop.
+2. Verify no uncommitted files or orphan `node.exe` / `vite.exe` / `python.exe` processes are left behind.
+3. Leave you a crisp `nightshift-report.md` (and optional Discord notification) for demo time.
+4. Put your PC to sleep cleanly without closing your hackathon browser tabs or IDE.
 
 ---
 
@@ -33,12 +63,14 @@ cd nightshift-pc-mcp
 npm install
 ```
 
-### 2. Register in Your MCP Client (e.g., Antigravity `mcp_config.json`)
+### 2. Register in Your MCP Client
+
+Add this to your Antigravity `mcp_config.json`, Cursor MCP settings, or Claude Desktop config:
 
 ```json
 {
   "mcpServers": {
-    "windows-shutdown": {
+    "nightshift-pc": {
       "command": "node",
       "args": [
         "C:\\Users\\<your-user>\\Projects\\nightshift-pc-mcp\\src\\index.js"
@@ -50,26 +82,24 @@ npm install
 
 ### 3. Safe Dry-Run Testing
 
-Verify tool schemas and argument handling **without** shutting down your machine:
+Verify all 8 tool schemas, argument validation, pre-flight checks, and shift reports **without** sleeping or shutting down your machine:
 
 ```bash
 npm test
 ```
 
-The test harness sets `WINDOWS_SHUTDOWN_DRY_RUN=1` so `shutdown.exe /s` is simulated safely and never executed during automated tests.
+You can also run the server in dry-run mode anytime by setting `NIGHTSHIFT_DRY_RUN=1` (or `WINDOWS_SHUTDOWN_DRY_RUN=1`).
 
 ---
 
-## Roadmap — Unattended Overnight Agent Controls
+## Security & Guardrails
 
-Planned capabilities (tracked in [GitHub Issues](https://github.com/Danish-Ahmed24/nightshift-pc-mcp/issues)):
-- **Sleep / Hibernate & Lock Screen** (`sleep_pc`, `hibernate_pc`, `lock_workstation`) for non-destructive low-power states.
-- **Keep-Awake Guard (`prevent_sleep`)** so Windows doesn't fall asleep *mid-task* while an overnight agent run is still active.
-- **Pre-Shutdown Safety Checks** (check active CPU/disk processes, unsaved git working trees, or running builds before allowing shutdown).
-- **Completion Summary Log / Webhook** (write an overnight morning report or send a push/Discord/Telegram ping right before powering off).
+- **No shell interpolation:** All Windows executables (`shutdown.exe`, `rundll32.exe`, `tasklist.exe`, `git`) are invoked via `execFile` / `spawn` with explicit argument arrays.
+- **20-second grace period:** `shutdown_pc` and `restart_pc` default to a 20-second delay so you can always abort with `cancel_shutdown` or `shutdown /a`.
+- **Automatic cleanup:** Any active `keep_awake` guard is automatically released when the MCP server exits (`SIGINT` / `SIGTERM`).
 
 ---
 
 ## License
 
-MIT
+[MIT](./LICENSE)

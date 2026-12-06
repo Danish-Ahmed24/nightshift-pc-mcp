@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -18,6 +20,7 @@ async function createConnectedClient(extraEnv = {}, { stripDryRun = false } = {}
   const env = { ...process.env, ...extraEnv };
   if (stripDryRun) {
     delete env.WINDOWS_SHUTDOWN_DRY_RUN;
+    delete env.NIGHTSHIFT_DRY_RUN;
   }
 
   const transport = new StdioClientTransport({
@@ -28,8 +31,8 @@ async function createConnectedClient(extraEnv = {}, { stripDryRun = false } = {}
   });
 
   const client = new Client({
-    name: "windows-shutdown-mcp-verifier",
-    version: "1.0.0",
+    name: "nightshift-pc-mcp-verifier",
+    version: "1.1.0",
   });
 
   await client.connect(transport);
@@ -37,60 +40,168 @@ async function createConnectedClient(extraEnv = {}, { stripDryRun = false } = {}
 }
 
 async function main() {
-  // 1. Dry-run verification for tool discovery, default 20s shutdown, custom shutdown, and cancel
-  const dryRun = await createConnectedClient({ WINDOWS_SHUTDOWN_DRY_RUN: "1" });
+  const tempReportPath = path.join(os.tmpdir(), `nightshift-test-${Date.now()}.md`);
+
+  // 1. Dry-run verification for all 8 MCP tools
+  const dryRun = await createConnectedClient({ NIGHTSHIFT_DRY_RUN: "1" });
   try {
     const listed = await dryRun.client.listTools();
     const toolNames = listed.tools.map((tool) => tool.name);
-    assert(
-      toolNames.includes("shutdown_pc"),
-      `Expected shutdown_pc in tools, got: ${toolNames.join(", ")}`
-    );
-    assert(
-      toolNames.includes("cancel_shutdown"),
-      `Expected cancel_shutdown in tools, got: ${toolNames.join(", ")}`
-    );
 
+    const expectedTools = [
+      "shutdown_pc",
+      "restart_pc",
+      "cancel_shutdown",
+      "sleep_pc",
+      "lock_workstation",
+      "keep_awake",
+      "pre_flight_check",
+      "write_shift_report",
+    ];
+    for (const expected of expectedTools) {
+      assert(
+        toolNames.includes(expected),
+        `Expected ${expected} in tools, got: ${toolNames.join(", ")}`
+      );
+    }
+
+    // shutdown_pc (default 20s)
     const defaultShutdown = await dryRun.client.callTool({
       name: "shutdown_pc",
       arguments: {},
     });
-    assert(!defaultShutdown.isError, "Default shutdown_pc should not return an error");
-    const defaultText = getText(defaultShutdown);
+    assert(!defaultShutdown.isError, "Default shutdown_pc should not error");
     assert(
-      defaultText.includes(
-        '["/s","/t","20","/f","/c","Scheduled shutdown by Antigravity MCP"]'
+      getText(defaultShutdown).includes(
+        '["/s","/t","20","/f","/c","Scheduled by Nightshift PC MCP"]'
       ),
-      `Unexpected default shutdown args output: ${defaultText}`
+      `Unexpected default shutdown args: ${getText(defaultShutdown)}`
     );
 
+    // shutdown_pc (custom args)
     const customShutdown = await dryRun.client.callTool({
       name: "shutdown_pc",
       arguments: {
         delaySeconds: 45,
         force: false,
-        reason: "Overnight job complete",
+        reason: "Overnight hackathon build complete",
       },
     });
-    assert(!customShutdown.isError, "Custom shutdown_pc should not return an error");
-    const customText = getText(customShutdown);
+    assert(!customShutdown.isError, "Custom shutdown_pc should not error");
     assert(
-      customText.includes('["/s","/t","45","/c","Overnight job complete"]'),
-      `Unexpected custom shutdown args output: ${customText}`
+      getText(customShutdown).includes(
+        '["/s","/t","45","/c","Overnight hackathon build complete"]'
+      ),
+      `Unexpected custom shutdown args: ${getText(customShutdown)}`
     );
 
+    // restart_pc
+    const restart = await dryRun.client.callTool({
+      name: "restart_pc",
+      arguments: { delaySeconds: 30, reason: "Apply driver updates" },
+    });
+    assert(!restart.isError, "restart_pc should not error");
+    assert(
+      getText(restart).includes('["/r","/t","30","/f","/c","Apply driver updates"]'),
+      `Unexpected restart args: ${getText(restart)}`
+    );
+
+    // cancel_shutdown
     const dryCancel = await dryRun.client.callTool({
       name: "cancel_shutdown",
       arguments: {},
     });
-    assert(!dryCancel.isError, "Dry-run cancel_shutdown should not return an error");
-    const dryCancelText = getText(dryCancel);
+    assert(!dryCancel.isError, "Dry-run cancel_shutdown should not error");
     assert(
-      dryCancelText.includes('["/a"]'),
-      `Unexpected dry-run cancel output: ${dryCancelText}`
+      getText(dryCancel).includes('["/a"]'),
+      `Unexpected cancel output: ${getText(dryCancel)}`
     );
+
+    // sleep_pc (sleep & hibernate)
+    const sleepRes = await dryRun.client.callTool({
+      name: "sleep_pc",
+      arguments: {},
+    });
+    assert(!sleepRes.isError, "sleep_pc should not error");
+    assert(
+      getText(sleepRes).includes('["powrprof.dll,SetSuspendState","0,1,0"]'),
+      `Unexpected sleep args: ${getText(sleepRes)}`
+    );
+
+    const hibernateRes = await dryRun.client.callTool({
+      name: "sleep_pc",
+      arguments: { hibernate: true },
+    });
+    assert(!hibernateRes.isError, "sleep_pc(hibernate=true) should not error");
+    assert(
+      getText(hibernateRes).includes('["/h"]'),
+      `Unexpected hibernate args: ${getText(hibernateRes)}`
+    );
+
+    // lock_workstation
+    const lockRes = await dryRun.client.callTool({
+      name: "lock_workstation",
+      arguments: {},
+    });
+    assert(!lockRes.isError, "lock_workstation should not error");
+    assert(
+      getText(lockRes).includes('["user32.dll,LockWorkStation"]'),
+      `Unexpected lock args: ${getText(lockRes)}`
+    );
+
+    // keep_awake (enable & disable)
+    const awakeOn = await dryRun.client.callTool({
+      name: "keep_awake",
+      arguments: { enabled: true, keepDisplayOn: true },
+    });
+    assert(!awakeOn.isError, "keep_awake(true) should not error");
+    assert(
+      getText(awakeOn).includes("[DRY RUN] Keep-Awake guard enabled"),
+      `Unexpected keep_awake(true) output: ${getText(awakeOn)}`
+    );
+
+    const awakeOff = await dryRun.client.callTool({
+      name: "keep_awake",
+      arguments: { enabled: false },
+    });
+    assert(!awakeOff.isError, "keep_awake(false) should not error");
+    assert(
+      getText(awakeOff).includes("[DRY RUN] Keep-Awake guard disabled"),
+      `Unexpected keep_awake(false) output: ${getText(awakeOff)}`
+    );
+
+    // pre_flight_check
+    const preFlight = await dryRun.client.callTool({
+      name: "pre_flight_check",
+      arguments: { repoPath: projectRoot, watchProcesses: [] },
+    });
+    assert(!preFlight.isError, "pre_flight_check should not error");
+    const preFlightJson = JSON.parse(getText(preFlight));
+    assert.equal(preFlightJson.git.isGitRepo, true, "Should detect git repo");
+    assert.equal(typeof preFlightJson.safeToShutdown, "boolean");
+
+    // write_shift_report (file + dry-run webhook)
+    const reportRes = await dryRun.client.callTool({
+      name: "write_shift_report",
+      arguments: {
+        title: "Hackathon Nightshift Test",
+        summary: "Built MVP backend and ran integration tests.",
+        completedTasks: ["Scaffolded API", "Verified tests"],
+        warnings: ["Check staging env vars"],
+        powerAction: "sleep",
+        outputPath: tempReportPath,
+        webhookUrl: "https://discord.com/api/webhooks/123/abc",
+      },
+    });
+    assert(!reportRes.isError, "write_shift_report should not error");
+    const reportJson = JSON.parse(getText(reportRes));
+    assert.equal(reportJson.webhookResult.dryRun, true);
+    const written = await fs.readFile(tempReportPath, "utf8");
+    assert(written.includes("# Hackathon Nightshift Test"));
+    assert(written.includes("- [x] Scaffolded API"));
   } finally {
     await dryRun.client.close();
+    await fs.rm(tempReportPath, { force: true });
   }
 
   // 2. Live binary verification for cancel_shutdown (safe: shutdown.exe /a only)
@@ -117,7 +228,7 @@ async function main() {
   }
 
   console.log(
-    "PASS: All dry-run MCP protocol tests (default 20s shutdown, custom args, cancel) and live shutdown.exe /a check passed."
+    "PASS: All 8 Nightshift PC MCP tool tests (dry-run power, keep_awake, pre_flight_check, write_shift_report, and live shutdown.exe /a) passed."
   );
 }
 

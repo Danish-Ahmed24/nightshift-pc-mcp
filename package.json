@@ -1,9 +1,12 @@
 {
   "name": "nightshift-pc-mcp",
-  "version": "1.0.0",
-  "description": "Model Context Protocol (MCP) server enabling autonomous AI agents to safely manage system power and shut down a Windows PC after completing unattended overnight tasks.",
+  "version": "1.1.0",
+  "description": "Model Context Protocol (MCP) server for Windows built for vibe-coding hackathons and unattended overnight AI agent workflows: keep-awake guard, pre-flight git/build checks, shift reports, sleep, lock, restart, and safe shutdown.",
   "type": "module",
   "main": "src/index.js",
+  "bin": {
+    "nightshift-pc-mcp": "src/index.js"
+  },
   "scripts": {
     "start": "node src/index.js",
     "test": "node test/verify.mjs"
@@ -13,15 +16,22 @@
     "model-context-protocol",
     "ai-agents",
     "autonomous-agents",
+    "vibe-coding",
+    "hackathon",
     "windows",
     "power-management",
+    "keep-awake",
     "overnight-automation"
   ],
+  "author": "Danish-Ahmed24",
   "repository": {
     "type": "git",
     "url": "https://github.com/Danish-Ahmed24/nightshift-pc-mcp.git"
   },
   "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
