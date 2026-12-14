@@ -18,10 +18,20 @@ import {
   runPreFlightCheck,
   writeShiftReport,
 } from "./safety.js";
+import {
+  DEFAULT_ALARM_MESSAGE,
+  DEFAULT_ALARM_TITLE,
+  DEFAULT_ALARM_TONE,
+  DEFAULT_MAX_DURATION_SECONDS,
+  MAX_ALARM_DURATION_SECONDS,
+  cleanupAlarm,
+  startFinishAlarm,
+  stopFinishAlarm,
+} from "./alarm.js";
 
 const server = new McpServer({
   name: "nightshift-pc-mcp",
-  version: "1.1.0",
+  version: "1.2.0",
 });
 
 /**
@@ -440,13 +450,132 @@ server.registerTool(
   }
 );
 
+server.registerTool(
+  "ring_alarm",
+  {
+    title: "Ring Completion Alarm",
+    description:
+      "Plays a looping completion alarm sound with an always-on-top Windows popup so you can hear it away from your PC. Press Spacebar, Enter, Escape, click Stop, or call stop_alarm to silence it.",
+    inputSchema: {
+      title: z
+        .string()
+        .max(120)
+        .default(DEFAULT_ALARM_TITLE)
+        .describe("Heading shown in the alarm popup window."),
+      message: z
+        .string()
+        .max(300)
+        .default(DEFAULT_ALARM_MESSAGE)
+        .describe("Message shown in the alarm popup window."),
+      tone: z
+        .enum(["chime", "urgent", "gentle"])
+        .default(DEFAULT_ALARM_TONE)
+        .describe("Alarm sound style: 'chime' (default), 'urgent', or 'gentle'."),
+      maxDurationSeconds: z
+        .number()
+        .int()
+        .min(0)
+        .max(MAX_ALARM_DURATION_SECONDS)
+        .default(DEFAULT_MAX_DURATION_SECONDS)
+        .describe(
+          "Auto-stop safety timeout in seconds (default: 300). Set to 0 to ring indefinitely until stopped."
+        ),
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: false,
+    },
+  },
+  async ({
+    title = DEFAULT_ALARM_TITLE,
+    message = DEFAULT_ALARM_MESSAGE,
+    tone = DEFAULT_ALARM_TONE,
+    maxDurationSeconds = DEFAULT_MAX_DURATION_SECONDS,
+  }) => {
+    try {
+      const result = startFinishAlarm({
+        title,
+        message,
+        tone,
+        maxDurationSeconds,
+      });
+      const prefix = result.dryRun ? "[DRY RUN] " : "";
+      const timeoutNote =
+        maxDurationSeconds > 0
+          ? `auto-stop after ${maxDurationSeconds}s`
+          : "rings until stopped";
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: `${prefix}Completion alarm started (tone=${result.tone}, ${timeoutNote}, title="${result.title}"). Press Space, Enter, or Esc on the popup window—or call stop_alarm—to silence it.`,
+          },
+        ],
+      };
+    } catch (error) {
+      return {
+        isError: true,
+        content: [
+          { type: "text", text: formatExecError("Starting completion alarm", error) },
+        ],
+      };
+    }
+  }
+);
+
+server.registerTool(
+  "stop_alarm",
+  {
+    title: "Stop Completion Alarm",
+    description: "Stops any currently ringing completion alarm started by ring_alarm.",
+    inputSchema: {},
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+  },
+  async () => {
+    try {
+      const result = stopFinishAlarm();
+      const prefix = result.dryRun ? "[DRY RUN] " : "";
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result.wasRinging
+              ? `${prefix}Completion alarm stopped.`
+              : `${prefix}No completion alarm was ringing.`,
+          },
+        ],
+      };
+    } catch (error) {
+      return {
+        isError: true,
+        content: [
+          { type: "text", text: formatExecError("Stopping completion alarm", error) },
+        ],
+      };
+    }
+  }
+);
+
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => {
     cleanupKeepAwake();
+    cleanupAlarm();
     process.exit(0);
   });
 }
-process.on("exit", cleanupKeepAwake);
+process.on("exit", () => {
+  cleanupKeepAwake();
+  cleanupAlarm();
+});
 
 async function main() {
   const transport = new StdioServerTransport();
@@ -455,6 +584,7 @@ async function main() {
 
 main().catch((err) => {
   cleanupKeepAwake();
+  cleanupAlarm();
   console.error("Failed to start nightshift-pc-mcp server:", err);
   process.exit(1);
 });

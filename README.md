@@ -24,10 +24,12 @@ During hackathons and overnight vibe-coding runs, you usually hit one of three a
 
 ---
 
-## Available Tools (8)
+## Available Tools (10)
 
 | Tool | Description | Key Parameters |
 |---|---|---|
+| `ring_alarm` | Plays a looping completion alarm sound with an always-on-top Windows popup (dismiss with **Space**, **Enter**, **Esc**, or the Stop button) | `title` (string), `message` (string), `tone` (`chime` \| `urgent` \| `gentle`), `maxDurationSeconds` (int, default `300`, `0` = unlimited) |
+| `stop_alarm` | Stops any currently ringing completion alarm started by `ring_alarm` | *(none)* |
 | `keep_awake` | Prevents Windows from auto-sleeping via Win32 `SetThreadExecutionState` | `enabled` (bool), `keepDisplayOn` (bool, default `false`) |
 | `pre_flight_check` | Read-only safety check for uncommitted git changes, unpushed commits, and active dev/build processes | `repoPath` (string), `watchProcesses` (string[]) |
 | `write_shift_report` | Writes a Markdown morning-after report and optionally pings a Discord/Slack webhook | `summary` (string), `title`, `completedTasks`, `warnings`, `powerAction`, `outputPath`, `webhookUrl` |
@@ -82,7 +84,7 @@ Add this to your Antigravity `mcp_config.json`, Cursor MCP settings, or Claude D
 
 ### 3. Safe Dry-Run Testing
 
-Verify all 8 tool schemas, argument validation, pre-flight checks, and shift reports **without** sleeping or shutting down your machine:
+Verify all 10 tool schemas, argument validation, pre-flight checks, completion alarm, and shift reports **without** sleeping or shutting down your machine:
 
 ```bash
 npm test
@@ -96,7 +98,7 @@ You can also run the server in dry-run mode anytime by setting `NIGHTSHIFT_DRY_R
 
 - **No shell interpolation:** All Windows executables (`shutdown.exe`, `rundll32.exe`, `tasklist.exe`, `git`) are invoked via `execFile` / `spawn` with explicit argument arrays.
 - **20-second grace period:** `shutdown_pc` and `restart_pc` default to a 20-second delay so you can always abort with `cancel_shutdown` or `shutdown /a`.
-- **Automatic cleanup:** Any active `keep_awake` guard is automatically released when the MCP server exits (`SIGINT` / `SIGTERM`).
+- **Automatic cleanup:** Any active `keep_awake` guard or `ring_alarm` window is automatically released when the MCP server exits (`SIGINT` / `SIGTERM`).
 
 ---
 

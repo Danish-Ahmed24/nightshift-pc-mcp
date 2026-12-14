@@ -42,7 +42,7 @@ async function createConnectedClient(extraEnv = {}, { stripDryRun = false } = {}
 async function main() {
   const tempReportPath = path.join(os.tmpdir(), `nightshift-test-${Date.now()}.md`);
 
-  // 1. Dry-run verification for all 8 MCP tools
+  // 1. Dry-run verification for all 10 MCP tools
   const dryRun = await createConnectedClient({ NIGHTSHIFT_DRY_RUN: "1" });
   try {
     const listed = await dryRun.client.listTools();
@@ -57,6 +57,8 @@ async function main() {
       "keep_awake",
       "pre_flight_check",
       "write_shift_report",
+      "ring_alarm",
+      "stop_alarm",
     ];
     for (const expected of expectedTools) {
       assert(
@@ -199,6 +201,34 @@ async function main() {
     const written = await fs.readFile(tempReportPath, "utf8");
     assert(written.includes("# Hackathon Nightshift Test"));
     assert(written.includes("- [x] Scaffolded API"));
+
+    // ring_alarm & stop_alarm
+    const alarmStart = await dryRun.client.callTool({
+      name: "ring_alarm",
+      arguments: {
+        title: "Build Finished!",
+        message: "Come back to your PC.",
+        tone: "urgent",
+        maxDurationSeconds: 120,
+      },
+    });
+    assert(!alarmStart.isError, "ring_alarm should not error");
+    assert(
+      getText(alarmStart).includes("[DRY RUN] Completion alarm started") &&
+        getText(alarmStart).includes("tone=urgent") &&
+        getText(alarmStart).includes("auto-stop after 120s"),
+      `Unexpected ring_alarm output: ${getText(alarmStart)}`
+    );
+
+    const alarmStop = await dryRun.client.callTool({
+      name: "stop_alarm",
+      arguments: {},
+    });
+    assert(!alarmStop.isError, "stop_alarm should not error");
+    assert(
+      getText(alarmStop).includes("[DRY RUN] Completion alarm stopped."),
+      `Unexpected stop_alarm output: ${getText(alarmStop)}`
+    );
   } finally {
     await dryRun.client.close();
     await fs.rm(tempReportPath, { force: true });
@@ -228,7 +258,7 @@ async function main() {
   }
 
   console.log(
-    "PASS: All 8 Nightshift PC MCP tool tests (dry-run power, keep_awake, pre_flight_check, write_shift_report, and live shutdown.exe /a) passed."
+    "PASS: All 10 Nightshift PC MCP tool tests (dry-run power, keep_awake, pre_flight_check, write_shift_report, ring_alarm/stop_alarm, and live shutdown.exe /a) passed."
   );
 }
 
